@@ -1,0 +1,1359 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ClassMate Scheduler // Custom Time Slots</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Fira Sans Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Custom Soft Gradient Blending Theme (Adapted from QuickNotes) */
+        :root {
+            --primary-bg-top: #301A3D;   
+            --primary-bg-bottom: #1B1024; 
+            --container-base: 255, 255, 255; 
+            --container-opacity: 0.20; 
+            --accent: #D87AFB; /* Orchid/Pinkish Purple Highlight */
+            --accent-green: #34D399; /* Green for attendance status */
+            --text-light: #F0EAF9; 
+            --text-muted: #B8B0C4; 
+            --danger: #FF77A9; 
+            --font-family: 'Fira Sans', sans-serif; 
+            --base-font-size: 13px; 
+            --primary-dark: #120A17; 
+            --container-color: rgba(var(--container-base), var(--container-opacity)); 
+            --note-dark-static: rgba(0, 0, 0, 0.25);
+        }
+        body { 
+            margin: 0; 
+            font-family: var(--font-family); 
+            font-size: var(--base-font-size); 
+            color: var(--text-light); 
+            background: linear-gradient(180deg, var(--primary-bg-top) 0%, var(--primary-bg-bottom) 100%);
+            min-height: 100vh;
+            background-attachment: fixed; 
+        }
+        
+        /* Container and Card Styles */
+        #sidebar, .content-page {
+            background-color: var(--container-color) !important; 
+            border: none;
+            box-shadow: none;
+            border-radius: 16px; 
+            backdrop-filter: blur(5px); 
+        }
+        
+        /* Inputs and Buttons */
+        input[type="text"], input[type="number"], input[type="time"], select {
+            padding: 12px 20px !important;
+            border: none; 
+            border-radius: 10px; 
+            background: rgba(0, 0, 0, 0.4); 
+            font-size: var(--base-font-size); 
+            color: var(--text-light); 
+            transition: all 0.2s;
+            appearance: none;
+        }
+        
+        .btn-accent {
+            background: var(--accent); color: var(--primary-dark); font-weight: 600; 
+            padding: 8px 12px; border-radius: 8px; border: none; transition: all 0.15s;
+            box-shadow: 0 4px 10px rgba(216, 122, 251, 0.3); font-size: 12px; 
+        }
+        .btn-ghost {
+            background: transparent; color: var(--text-muted); font-weight: 500; 
+            padding: 8px 12px; border-radius: 8px; border: none; font-size: 12px;
+        }
+        .btn-ghost:hover { 
+            background: rgba(255, 255, 255, 0.1); 
+            color: var(--text-light); 
+            backdrop-filter: blur(5px);
+        }
+
+        /* Nav Tab Styles */
+        .nav-tab {
+            padding: 10px 16px;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--text-muted);
+            transition: all 0.2s;
+        }
+        .nav-tab.active {
+            color: var(--accent);
+            border-bottom: 2px solid var(--accent);
+        }
+        .nav-tab:hover:not(.active) {
+            color: var(--text-light);
+        }
+
+        /* Time Table Grid Styles */
+        .time-header { 
+            min-width: 100px; /* Space for time labels */
+            height: 40px;
+            font-weight: 600; 
+            padding: 4px; 
+            text-align: center; 
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+        }
+        .time-cell {
+            min-height: 60px;
+            padding: 4px;
+            cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            background-color: rgba(0, 0, 0, 0.15);
+            transition: all 0.1s;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .time-cell.empty {
+            cursor: pointer;
+        }
+        .time-cell:hover:not(.locked) {
+            background-color: rgba(255, 255, 255, 0.1);
+        }
+        .time-cell.locked {
+            cursor: default;
+            background-color: rgba(255, 119, 169, 0.1); /* Soft pink for breaks */
+            color: var(--danger);
+            font-weight: 500;
+            font-size: 11px;
+        }
+        .day-label {
+            font-weight: 600;
+            padding: 10px 4px;
+            text-align: center;
+            min-height: 60px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .class-content {
+            font-size: 11px;
+            font-weight: 500;
+            line-height: 1.2;
+            color: var(--accent-green);
+            text-align: center;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            overflow: hidden;
+            width: 100%;
+        }
+        .class-duration {
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+        
+        /* Planner and Tracker Row Styles */
+        .daily-slot {
+            background-color: var(--note-dark-static);
+            border-radius: 8px;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            transition: all 0.2s;
+        }
+        .daily-slot.attended {
+            background-color: rgba(52, 211, 153, 0.2); 
+        }
+        .daily-slot.selected {
+            border: 1px solid var(--accent);
+        }
+        .daily-slot.tracker-header {
+            background-color: rgba(216, 122, 251, 0.1);
+            color: var(--accent);
+            font-weight: 700;
+            margin-top: 15px;
+        }
+
+        /* Achievements Card */
+        .achievement-card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            padding: 15px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            opacity: 0.7;
+            transition: opacity 0.2s;
+        }
+        .achievement-card.unlocked {
+            opacity: 1.0;
+            background: rgba(216, 122, 251, 0.1);
+        }
+        .achievement-card.unlocked .achievement-icon {
+            color: var(--accent);
+        }
+        .achievement-icon {
+            font-size: 24px;
+            margin-right: 15px;
+            color: var(--text-muted);
+        }
+        
+    </style>
+</head>
+<body class="min-h-screen">
+    
+    <div id="appContainer" class="flex flex-col md:flex-row min-h-screen p-3 md:p-6 transition-all duration-300 max-w-7xl mx-auto">
+        
+        <!-- Sidebar: Daily Status -->
+        <aside id="sidebar" class="w-full md:w-64 flex-shrink-0 rounded-xl p-4 md:p-5 mb-4 md:mb-0 md:mr-6 space-y-8">
+            <header>
+                <div class="flex items-center space-x-2 mb-2">
+                    <div class="logo w-8 h-8 flex items-center justify-center text-sm font-black">CS</div>
+                    <h1 class="text-xl font-extrabold uppercase tracking-widest text-text-light">ClassMate</h1>
+                </div>
+                <p class="text-text-muted text-xs">Your semester attendance and reminder system.</p>
+            </header>
+            
+            <!-- Daily Status -->
+            <div>
+                <h3 class="text-lg font-bold mb-3 uppercase text-accent">Status</h3>
+                <div class="p-3 rounded-lg text-sm" style="background: rgba(0, 0, 0, 0.3);">
+                    <p class="text-xs font-mono text-text-muted">Day: <span id="currentDay">Loading...</span></p>
+                    <p class="text-xs font-mono text-text-muted mt-2">Classes Planned: <span id="plannedClassCount">0/0</span></p>
+                    <p class="text-xs font-mono text-text-muted mt-1 font-bold">Word Honesty: <span id="honestyPercentage" class="text-accent-green">N/A</span></p>
+                    <p class="text-xs font-mono text-text-muted mt-2">Next Class: <span id="nextClassInfo" class="text-accent-green font-semibold">Ready...</span></p>
+                </div>
+            </div>
+
+            <!-- Achievements moved to their own page -->
+            <div id="quickStatsContainer">
+                <h3 class="text-lg font-bold mb-3 uppercase text-accent">Total Stats</h3>
+                <div class="p-3 rounded-lg text-sm" style="background: rgba(0, 0, 0, 0.3);">
+                    <p class="text-xs font-mono text-text-muted">Total Attended: <span id="totalAttendedCount">0</span></p>
+                    <p class="text-xs font-mono text-text-muted">Total Scheduled: <span id="totalScheduledCount">0</span></p>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main id="mainContent" class="flex-1 min-w-0 space-y-6">
+            
+            <!-- Nav Bar -->
+            <nav class="flex space-x-4 border-b border-white/10 mb-6">
+                <div class="nav-tab active" data-page="daily">Daily View</div>
+                <div class="nav-tab" data-page="imhere">I'm Here!!</div>
+                <div class="nav-tab" data-page="calendar">Calendar (Timetable)</div>
+                <div class="nav-tab" data-page="achievements">Achievements</div>
+                <div class="nav-tab" data-page="history">Attendance History</div>
+            </nav>
+
+            <!-- 1. Calendar / Master Time Table Grid Setup -->
+            <section id="calendarPage" class="content-page p-4 md:p-6 hidden">
+                <h2 class="text-xl font-bold mb-4 uppercase tracking-wider text-text-light">Semester Time Table (Mon - Sat)</h2>
+                
+                <div id="timetableGridContainer" class="overflow-x-auto overflow-y-hidden">
+                    <!-- Grid rendered here -->
+                </div>
+                
+                <button id="clearTimetableBtn" class="btn-ghost mt-4 w-full">Clear Entire Timetable</button>
+            </section>
+
+            <!-- 2. Daily View (PLANNING/SCHEDULING) -->
+            <section id="dailyPage" class="content-page p-4 md:p-6">
+                <h2 id="dailyViewTitle" class="text-xl font-bold mb-4 uppercase tracking-wider text-text-light">Today's Scheduled Classes (Plan Here)</h2>
+                
+                <div id="dailySlotsContainer" class="space-y-3">
+                    <p class="text-text-muted text-sm text-center">Set up your weekly timetable to see today's classes.</p>
+                </div>
+                
+                <div class="mt-4 flex justify-between items-center">
+                    <button id="morningCheckBtn" class="btn-accent">Select Classes for Today</button>
+                    <button id="tomorrowCheckBtn" class="btn-ghost hidden">Plan Tomorrow's Classes</button>
+                </div>
+            </section>
+
+            <!-- 3. I'M HERE!! (ATTENDANCE TRACKER) -->
+            <section id="imherePage" class="content-page p-4 md:p-6 hidden">
+                <h2 class="text-xl font-bold mb-4 uppercase tracking-wider text-text-light">Attendance Tracker: I'm Here!!</h2>
+                
+                <div id="attendanceTrackerContainer" class="space-y-3">
+                    <p class="text-text-muted text-sm text-center">Plan your classes on the "Daily View" tab first.</p>
+                </div>
+                
+                <div class="mt-4">
+                    <p class="text-text-muted text-sm">Attendance today: <span id="trackerAttendance" class="font-semibold">0/0</span></p>
+                </div>
+            </section>
+            
+            <!-- 4. History Page -->
+            <section id="historyPage" class="content-page p-4 md:p-6 hidden">
+                <h2 class="text-xl font-bold mb-4 uppercase tracking-wider text-text-light">Historical Attendance Log</h2>
+                
+                <div id="historyLogContainer" class="space-y-4">
+                    <p class="text-text-muted text-sm text-center">No history recorded yet.</p>
+                </div>
+            </section>
+
+            <!-- 5. Achievements Page -->
+            <section id="achievementsPage" class="content-page p-4 md:p-6 hidden">
+                <h2 class="text-xl font-bold mb-4 uppercase tracking-wider text-text-light">Your Achievements</h2>
+                
+                <div id="achievementsListContainer" class="space-y-4">
+                    <!-- Achievements rendered here -->
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Custom Modal for Confirmation/Alerts/Reminders/Input -->
+    <div id="customModal" class="fixed inset-0 bg-black bg-opacity-70 z-50 flex items-center justify-center hidden">
+        <div class="p-6 rounded-xl w-full max-w-md" style="background: rgba(0, 0, 0, 0.8);">
+            <h3 id="modalTitle" class="text-lg font-bold mb-3 text-text-light uppercase"></h3>
+            <p id="modalBody" class="text-text-muted mb-6 text-sm"></p>
+            <div id="modalInputs" class="space-y-3 mb-6 hidden"></div>
+            <div id="modalActions" class="flex justify-end space-x-3">
+                <!-- Buttons injected by script -->
+            </div>
+        </div>
+    </div>
+
+<script>
+    // --- LOCAL STORAGE & APP LOGIC ---
+
+    const STORAGE_KEY_TIMETABLE = 'classmate_weekly_timetable';
+    const STORAGE_KEY_DAILY = 'classmate_daily_log_v2';
+    const STORAGE_KEY_STATS = 'classmate_stats_v2';
+    const STORAGE_KEY_HISTORY = 'classmate_attendance_history'; 
+    const REMINDER_INTERVAL_MS = 10000; 
+    const DAYS_OF_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; 
+    const DAY_KEYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]; // SUNDAY REMOVED!
+    
+    // --- CUSTOM TIME SLOTS (Mapping from 8:00 AM to 4:00 PM) ---
+    const TIME_SLOTS = [
+        { key: "08:00", label: "8:00 AM", duration: 60, type: "class" },
+        { key: "09:00", label: "9:00 AM", duration: 60, type: "class" },
+        { key: "10:00", label: "10:00 AM", duration: 20, type: "break", name: "Short Break" }, // Break 10:00 - 10:20
+        { key: "10:20", label: "10:20 AM", duration: 60, type: "class" },
+        { key: "11:20", label: "11:20 AM", duration: 60, type: "class" },
+        { key: "12:20", label: "12:20 PM", duration: 40, type: "break", name: "Lunch Break" }, // Break 12:20 - 1:00
+        { key: "13:00", label: "1:00 PM", duration: 60, type: "class" },
+        { key: "14:00", label: "2:00 PM", duration: 60, type: "class" },
+        { key: "15:00", label: "3:00 PM", duration: 60, type: "class" },
+    ];
+    const LAST_CLASS_END_HOUR = 16; 
+
+    // --- GLOBAL ELEMENTS & STATE ---
+    const timetableGridContainer = document.getElementById('timetableGridContainer');
+    const clearTimetableBtn = document.getElementById('clearTimetableBtn');
+    const dailySlotsContainer = document.getElementById('dailySlotsContainer'); // Planning List Container
+    const attendanceTrackerContainer = document.getElementById('attendanceTrackerContainer'); // Tracker List Container
+    const morningCheckBtn = document.getElementById('morningCheckBtn');
+    const tomorrowCheckBtn = document.getElementById('tomorrowCheckBtn'); 
+    const dailyViewTitle = document.getElementById('dailyViewTitle');
+    const nextClassInfo = document.getElementById('nextClassInfo');
+    const plannedClassCountEl = document.getElementById('plannedClassCount'); // Renamed from selectedClassCount
+    const honestyPercentageEl = document.getElementById('honestyPercentage');
+    const currentDayEl = document.getElementById('currentDay');
+    const totalAttendedCountEl = document.getElementById('totalAttendedCount');
+    const totalScheduledCountEl = document.getElementById('totalScheduledCount');
+    const achievementsListContainer = document.getElementById('achievementsListContainer');
+    const historyLogContainer = document.getElementById('historyLogContainer'); 
+    const trackerAttendanceEl = document.getElementById('trackerAttendance'); // New DOM element for tracker attendance
+
+    const customModal = document.getElementById('customModal');
+    const modalTitleEl = document.getElementById('modalTitle');
+    const modalBodyEl = document.getElementById('modalBody');
+    const modalActionsEl = document.getElementById('modalActions');
+    const modalInputsEl = document.getElementById('modalInputs');
+
+    let weeklyTimetable = {};
+    let dailyLog = {}; // Log for the currently active day (Today or Tomorrow)
+    let logsByDate = {}; // Map of all daily logs {dateKey: dailyLog}
+    let historyLog = {}; 
+    let appStats = { totalAttended: 0, totalClasses: 0, consecutiveDays: 0, subjectStreaks: {} };
+    let reminderTimer = null;
+    let todayDateKey = new Date().toDateString(); 
+    let currentDayKey = DAYS_OF_WEEK[new Date().getDay()]; // Store full day name (Mon, Tue...)
+    let activeDayOffset = 0; // 0 for Today, 1 for Tomorrow
+
+    // --- UTILITIES & STATE MANAGEMENT ---
+
+    function showModal(title, body, type = 'alert', callback = () => {}) {
+        modalTitleEl.textContent = title;
+        modalBodyEl.textContent = body;
+        modalInputsEl.classList.add('hidden');
+        modalInputsEl.innerHTML = '';
+        modalActionsEl.innerHTML = '';
+        
+        const close = (result = false) => { 
+            customModal.classList.add('hidden'); 
+            modalInputsEl.classList.add('hidden'); 
+            callback(result);
+        };
+
+        if (type === 'alert' || type === 'reminder') {
+            const okBtn = document.createElement('button');
+            okBtn.className = 'btn-accent px-4 py-2 uppercase text-xs';
+            okBtn.textContent = 'OK';
+            okBtn.onclick = () => close(true);
+            modalActionsEl.appendChild(okBtn);
+        } else if (type === 'input') {
+            modalInputsEl.classList.remove('hidden');
+            
+            const slotData = body.slotData || {};
+            
+            const subjectInput = document.createElement('input');
+            subjectInput.type = 'text';
+            subjectInput.id = 'modalSubject';
+            subjectInput.placeholder = 'Subject Name (e.g., Math 101)';
+            subjectInput.value = slotData.subject || '';
+            
+            const durationInput = document.createElement('input');
+            durationInput.type = 'number';
+            durationInput.id = 'modalDuration';
+            durationInput.placeholder = 'Duration in minutes (60 or 120)';
+            durationInput.value = slotData.duration || TIME_SLOTS.find(s => s.key === body.timeKey)?.duration || 60;
+            
+            modalInputsEl.appendChild(subjectInput);
+            modalInputsEl.appendChild(durationInput);
+
+            const saveBtn = document.createElement('button');
+            saveBtn.className = 'btn-accent px-4 py-2 uppercase text-xs';
+            saveBtn.textContent = 'Save Slot';
+            saveBtn.onclick = () => {
+                const subject = subjectInput.value.trim();
+                const duration = parseInt(durationInput.value);
+                
+                const baseSlotMinutes = 20;
+                const isDurationValid = duration > 0 && duration % baseSlotMinutes === 0;
+
+                if (subject && isDurationValid) {
+                    close({ subject, duration });
+                } else {
+                    showModal('Input Invalid', `Please enter a subject name and a duration that is a multiple of ${baseSlotMinutes} minutes (e.g., 60, 120).`, 'alert');
+                }
+            };
+            
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'btn-danger px-4 py-2 uppercase text-xs';
+            deleteBtn.textContent = 'Clear Slot';
+            deleteBtn.onclick = () => close({ delete: true });
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'btn-ghost px-4 py-2 uppercase text-xs';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.onclick = () => close(null);
+
+            modalActionsEl.appendChild(cancelBtn);
+            modalActionsEl.appendChild(deleteBtn);
+            modalActionsEl.appendChild(saveBtn);
+            
+            setTimeout(() => subjectInput.focus(), 100);
+            
+        } else if (type === 'clear_confirm') {
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'btn-ghost px-4 py-2 uppercase text-xs';
+            cancelBtn.textContent = 'Cancel';
+            cancelBtn.onclick = () => close(false);
+            
+            const confirmBtn = document.createElement('button');
+            confirmBtn.className = 'btn-danger px-4 py-2 uppercase text-xs';
+            confirmBtn.textContent = 'Confirm Clear';
+            confirmBtn.onclick = () => close(true);
+
+            modalActionsEl.appendChild(cancelBtn);
+            modalActionsEl.appendChild(confirmBtn);
+        }
+
+        customModal.classList.remove('hidden');
+    }
+
+    // Function to get the date key and day key for a given offset (0=Today, 1=Tomorrow, etc.)
+    function getDateInfo(offset) {
+        const date = new Date();
+        date.setDate(date.getDate() + offset); 
+        const dateKey = date.toDateString(); 
+        const dayIndex = date.getDay(); 
+        const dayKey = DAYS_OF_WEEK[dayIndex];
+        
+        // Handle Sunday exclusion: If day is Sunday (index 0) and it's NOT today, skip to Monday (offset + 1)
+        if (dayKey === 'Sun' && offset !== 0) {
+            return getDateInfo(offset + 1);
+        }
+        
+        return {
+            dateKey: dateKey, 
+            dayKey: dayKey, 
+            isToday: offset === 0
+        };
+    }
+    
+    // Functionality for the "Morning Check" button
+    function morningCheck() {
+        setActiveDay(0); // Ensure we are on TODAY's view
+        showModal(
+            "Morning Check-in", 
+            "Review your schedule and use the '+' button to select classes you plan to attend today.", 
+            'alert'
+        );
+    }
+    
+    // Functionality for the "Plan Tomorrow's Classes" button
+    function startTomorrowPlan() {
+        setActiveDay(1); // Switch to TOMORROW's view
+        showModal(
+            "Advance Planning Mode", 
+            `You are now planning for ${getDateInfo(1).dayKey}. Use the '+' button to select classes.`, 
+            'alert'
+        );
+    }
+
+
+    function saveState() {
+        const activeLogDate = getDateInfo(activeDayOffset).dateKey;
+        
+        // Save the currently active dailyLog to the logsByDate map before saving
+        logsByDate[activeLogDate] = dailyLog;
+        
+        localStorage.setItem(STORAGE_KEY_TIMETABLE, JSON.stringify(weeklyTimetable));
+        localStorage.setItem(STORAGE_KEY_DAILY, JSON.stringify(logsByDate)); 
+        localStorage.setItem(STORAGE_KEY_STATS, JSON.stringify(appStats));
+        localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(historyLog));
+    }
+
+    function loadState() {
+        const timetableRaw = localStorage.getItem(STORAGE_KEY_TIMETABLE);
+        weeklyTimetable = timetableRaw ? JSON.parse(timetableRaw) : initializeTimetable();
+
+        const statsRaw = localStorage.getItem(STORAGE_KEY_STATS);
+        appStats = statsRaw ? JSON.parse(statsRaw) : { totalAttended: 0, totalClasses: 0, consecutiveDays: 0, subjectStreaks: {} };
+
+        const historyRaw = localStorage.getItem(STORAGE_KEY_HISTORY);
+        historyLog = historyRaw ? JSON.parse(historyRaw) : {}; 
+
+        // --- Daily Log Loading Logic ---
+        const logsByDateRaw = localStorage.getItem(STORAGE_KEY_DAILY);
+        logsByDate = logsByDateRaw ? JSON.parse(logsByDateRaw) : {};
+        
+        const todayInfo = getDateInfo(0);
+        
+        // 1. Check for day rollover and process past logs
+        for (const dateString in logsByDate) {
+            if (new Date(dateString) < new Date(todayInfo.dateKey)) {
+                const logToProcess = logsByDate[dateString];
+                if (logToProcess && Object.keys(logToProcess).length > 0) {
+                    logEndOfDay(logToProcess, dateString);
+                }
+                delete logsByDate[dateString];
+            }
+        }
+
+        // 2. Load the ACTIVE day's log
+        const activeInfo = getDateInfo(activeDayOffset);
+        // FIX: Ensure logs are loaded but the dailyLog working copy is initialized later in setActiveDay
+        // dailyLog = logsByDate[activeInfo.dateKey] || {}; <--- REMOVED FROM loadState!
+    }
+
+    function logEndOfDay(yesterdaysLog, date) {
+        const yesterdaySelected = Object.keys(yesterdaysLog).length;
+        const yesterdayAttended = Object.values(yesterdaysLog).filter(d => d.attended).length;
+        
+        let honesty = 0;
+        if (yesterdaySelected > 0) {
+            honesty = Math.round((yesterdayAttended / yesterdaySelected) * 100);
+        }
+        
+        historyLog[date] = {
+            selected: yesterdaySelected,
+            attended: yesterdayAttended,
+            honesty: honesty
+        };
+        saveState();
+    }
+
+    function initializeTimetable() {
+        const initial = {};
+        // Only Mon-Sat keys are initialized in the timetable structure
+        ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach(day => { 
+            initial[day] = {};
+            TIME_SLOTS.forEach(slot => {
+                initial[day][slot.key] = null;
+            });
+        });
+        return initial;
+    }
+
+    function parseTime(timeString) {
+        const [hours, minutes] = timeString.split(':').map(Number);
+        const now = new Date();
+        now.setHours(hours, minutes, 0, 0);
+        return now.getTime();
+    }
+    
+    // --- New helper function for 12-hour formatting ---
+    function formatTime12Hour(timeKey) {
+        const [hours, minutes] = timeKey.split(':').map(Number);
+        const date = new Date();
+        date.setHours(hours, minutes);
+        return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+    }
+
+    // --- TIME TABLE UI & MANAGEMENT ---
+    
+    function calculateEndTime(startTimeKey, durationMinutes) {
+        let startTime = parseTime(startTimeKey);
+        let endTime = startTime + durationMinutes * 60 * 1000;
+        
+        let endHours = new Date(endTime).getHours();
+        let endMinutes = new Date(endTime).getMinutes();
+        
+        return `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
+    }
+    
+    function getSpannedSlots(startTimeKey, durationMinutes) {
+        const spannedSlots = [startTimeKey];
+        const startIndex = TIME_SLOTS.findIndex(s => s.key === startTimeKey);
+        if (startIndex === -1) return spannedSlots;
+
+        let totalDurationCovered = TIME_SLOTS[startIndex].duration;
+
+        for (let i = startIndex + 1; i < TIME_SLOTS.length; i++) {
+            const nextSlot = TIME_SLOTS[i];
+            
+            if (nextSlot.type === 'break') {
+                totalDurationCovered += nextSlot.duration; 
+                continue;
+            }
+
+            if (totalDurationCovered < durationMinutes) {
+                spannedSlots.push(nextSlot.key);
+                totalDurationCovered += nextSlot.duration;
+            } else {
+                break;
+            }
+        }
+
+        return spannedSlots;
+    }
+
+
+    function handleCellClick(day, timeKey, currentData) {
+        if (day === 'Sun') return; // Cannot edit Sunday
+
+        const slotConfig = TIME_SLOTS.find(s => s.key === timeKey);
+        if (slotConfig.type === 'break') {
+            showModal('Fixed Break', `${slotConfig.name} (${slotConfig.label} - ${calculateEndTime(slotConfig.key, slotConfig.duration)}) cannot be edited.`, 'alert');
+            return;
+        }
+
+        showModal(
+            `Edit Slot: ${day} at ${slotConfig.label}`, 
+            { slotData: currentData, timeKey: timeKey },
+            'input', 
+            (result) => {
+                if (result === null) return;
+                
+                // Clear any data the class might have spanned
+                const oldData = weeklyTimetable[day][timeKey];
+                if (oldData && oldData.duration) {
+                     getSpannedSlots(timeKey, oldData.duration).forEach(k => {
+                        weeklyTimetable[day][k] = null;
+                    });
+                }
+                
+                if (result.delete) {
+                    // Handled by above clear
+                } else {
+                    weeklyTimetable[day][timeKey] = {
+                        subject: result.subject,
+                        duration: result.duration,
+                        time: timeKey
+                    };
+                    
+                    const spannedKeys = getSpannedSlots(timeKey, result.duration).slice(1);
+                    spannedKeys.forEach(k => {
+                        weeklyTimetable[day][k] = { spanned: true, startKey: timeKey };
+                    });
+                }
+                
+                saveState();
+                renderTimetableSetup();
+                renderSchedulePlanner(); // Re-render planning view
+            }
+        );
+    }
+
+    function renderTimetableSetup() {
+        const workWeekKeys = DAY_KEYS.filter(d => d !== 'Sun');
+        const totalColumns = TIME_SLOTS.length + 1;
+        let html = `<div class="inline-grid gap-px bg-white/10 p-px rounded-lg" style="grid-template-columns: minmax(60px, auto) repeat(${TIME_SLOTS.length}, minmax(100px, 1fr));">`;
+        
+        // TIME HEADER ROW
+        html += `<div class="time-header bg-gray-900/40 rounded-tl-lg">Day</div>`; 
+        
+        TIME_SLOTS.forEach(slot => {
+            html += `<div class="time-header bg-gray-900/40">
+                        ${formatTime12Hour(slot.key)}<br/>
+                        <span class="text-text-muted opacity-70">(${slot.duration}m)</span>
+                     </div>`;
+        });
+
+        // DATA ROWS (DAYS)
+        workWeekKeys.forEach(day => {
+            html += `<div class="day-label bg-gray-900/40">${day}</div>`;
+            
+            let currentClassSpanning = false;
+            let currentClassEndKey = null;
+
+            TIME_SLOTS.forEach(slot => {
+                const timeKey = slot.key;
+                const data = weeklyTimetable[day][timeKey];
+                
+                let cellClasses = '';
+                let cellContent = '';
+                let isClickable = true;
+                let colSpan = 1;
+
+                if (currentClassSpanning) {
+                    if (timeKey === currentClassEndKey) {
+                        currentClassSpanning = false;
+                    }
+                    return;
+                }
+
+                if (slot.type === 'break') {
+                    const endTimeKey = calculateEndTime(slot.key, slot.duration);
+                    cellClasses = 'locked bg-danger/20';
+                    cellContent = `<span class="uppercase">${slot.name.split(' ')[0]}</span><br/>
+                                   <span class="class-duration">${formatTime12Hour(slot.key)} - ${formatTime12Hour(endTimeKey)}</span>`;
+                    isClickable = false;
+                    
+                } 
+                else if (data && data.spanned) {
+                    return;
+                }
+                else if (data && data.subject) {
+                    const endTimeKey = calculateEndTime(timeKey, data.duration);
+                    cellContent = `<div class="class-content" title="${data.subject}">${data.subject}</div>
+                                   <div class="class-duration">${formatTime12Hour(timeKey)} - ${formatTime12Hour(endTimeKey)}</div>`;
+                    cellClasses = 'bg-accent/20 hover:bg-accent/30';
+                    isClickable = true;
+                    
+                    if (data.duration > slot.duration) {
+                        const spannedSlots = getSpannedSlots(timeKey, data.duration);
+                        colSpan = spannedSlots.length;
+                        
+                        if (colSpan > 1) {
+                            currentClassSpanning = true;
+                            currentClassEndKey = spannedSlots[spannedSlots.length - 1]; 
+                            cellClasses += ' text-sm font-semibold';
+                        }
+                    }
+
+                }
+                else {
+                    cellClasses = 'empty';
+                    cellContent = `<span class="text-text-muted opacity-50">+ Add</span>`;
+                    isClickable = true;
+                }
+
+                html += `<div class="time-cell ${cellClasses}" 
+                             data-day="${day}" 
+                             data-time="${timeKey}"
+                             ${isClickable ? 'data-action="edit-slot"' : ''}
+                             style="grid-column: span ${colSpan};">
+                            ${cellContent}
+                         </div>`;
+
+            });
+        });
+
+        html += `</div>`;
+        timetableGridContainer.innerHTML = html;
+
+        // Attach event listeners to all clickable cells
+        document.querySelectorAll('[data-action="edit-slot"]').forEach(cell => {
+            cell.addEventListener('click', () => {
+                const day = cell.getAttribute('data-day');
+                const timeKey = cell.getAttribute('data-time');
+                const currentData = weeklyTimetable[day][timeKey];
+                handleCellClick(day, timeKey, currentData);
+            });
+        });
+    }
+
+    function clearTimetable() {
+        showModal('CLEAR TIMETABLE', 'Are you sure you want to clear ALL weekly schedule slots?', 'clear_confirm', (confirmed) => {
+            if (confirmed) {
+                weeklyTimetable = initializeTimetable();
+                dailyLog = {}; 
+                saveState();
+                renderTimetableSetup();
+                renderSchedulePlanner();
+                updateNextClass();
+            }
+        });
+    }
+
+
+    // --- DAILY PLANNING (Daily View Page) ---
+
+    function getActiveDayScheduledSlots(dayKey) {
+        if (dayKey === 'Sun') return []; // No classes on Sunday
+        
+        const scheduled = [];
+        
+        TIME_SLOTS.forEach(slot => {
+            if (slot.type === 'break') return;
+
+            const timeKey = slot.key;
+            // Use the full day name from the date info to look up the schedule
+            const data = weeklyTimetable[dayKey][timeKey]; 
+
+            if (data && data.subject) {
+                const classEndTime = calculateEndTime(timeKey, data.duration);
+                
+                scheduled.push({
+                    id: `${dayKey}-${timeKey}`,
+                    subject: data.subject,
+                    time: timeKey, 
+                    duration: data.duration,
+                    endTime: classEndTime,
+                    day: dayKey
+                });
+            }
+        });
+        
+        return scheduled;
+    }
+    
+    // Renders the list of ALL scheduled classes for the active day with a PLUS button
+    function renderSchedulePlanner() {
+        const info = getDateInfo(activeDayOffset);
+        // FIX: Ensure only the classes scheduled for the active day are used.
+        const scheduledSlots = getActiveDayScheduledSlots(info.dayKey);
+        dailySlotsContainer.innerHTML = '';
+        
+        if (scheduledSlots.length === 0) {
+            dailySlotsContainer.innerHTML = `<p class="text-text-muted text-sm text-center">No classes scheduled for ${info.dayKey}. Enjoy your free day!</p>`;
+            return;
+        }
+        
+        let totalScheduled = scheduledSlots.length;
+        let totalPlanned = 0;
+
+        scheduledSlots.forEach(slot => {
+            const isPlanned = !!dailyLog[slot.id];
+            
+            if (isPlanned) totalPlanned++;
+
+            // Get subject streak
+            const subjectStreak = appStats.subjectStreaks[slot.subject] || 0;
+            const streakDisplay = subjectStreak > 0 ? `<span class="text-accent-green ml-2 font-mono">🔥 ${subjectStreak}</span>` : '';
+
+            const endTime12Hour = formatTime12Hour(slot.endTime);
+            const startTime12Hour = formatTime12Hour(slot.time);
+
+
+            const slotEl = document.createElement('div');
+            slotEl.className = `daily-slot justify-between items-center ${isPlanned ? 'selected opacity-100' : 'opacity-70 hover:opacity-100'}`;
+            
+            slotEl.innerHTML = `
+                <div class="flex flex-col flex-1 mr-4">
+                    <div class="font-medium text-sm text-accent-green">${slot.subject}${streakDisplay}</div>
+                    <div class="text-text-muted text-xs">${startTime12Hour} - ${endTime12Hour} (${slot.duration} min)</div>
+                </div>
+                
+                <!-- Plus/Minus Button (Planner) -->
+                <button data-action="toggle-plan" data-id="${slot.id}" class="btn-ghost w-8 h-8 flex items-center justify-center text-lg text-accent">
+                    ${isPlanned ? '−' : '+'}
+                </button>
+            `;
+            
+            // Event listener for Planning Toggle
+            slotEl.querySelector('[data-action="toggle-plan"]').addEventListener('click', () => {
+                toggleDailySelection(slot.id, !isPlanned, slot); // Toggle state
+            });
+
+            dailySlotsContainer.appendChild(slotEl);
+        });
+        
+        // Update sidebar status
+        plannedClassCountEl.textContent = `${totalPlanned}/${totalScheduled}`;
+        renderAttendanceTracker(); // Update the tracker immediately
+        updateNextClass();
+    }
+
+    // Toggles a class between scheduled and planned (used on Daily View page)
+    function toggleDailySelection(slotId, isPlanned, slotData) {
+        // FIX: Only toggle selection if the class belongs to the currently active day being viewed.
+        const activeDayInfo = getDateInfo(activeDayOffset);
+        if (!slotId.startsWith(activeDayInfo.dayKey)) {
+             // Prevent mixing up today's and tomorrow's plans if data is stale
+             return;
+        }
+
+        if (isPlanned) {
+            dailyLog[slotId] = { 
+                subject: slotData.subject, 
+                time: slotData.time, 
+                duration: slotData.duration, // Include duration for tracker rendering
+                attended: false 
+            };
+        } else {
+            // If un-planning a class for today, break streak/adjust stats if it was attended
+            if (activeDayOffset === 0 && dailyLog[slotId] && dailyLog[slotId].attended) {
+                 appStats.totalAttended = Math.max(0, appStats.totalAttended - 1);
+                 appStats.subjectStreaks[dailyLog[slotId].subject] = 0;
+            }
+            delete dailyLog[slotId];
+        }
+
+        saveState();
+        renderSchedulePlanner(); // Refresh planner UI
+        renderAttendanceTracker(); // Refresh tracker UI
+        updateNextClass();
+    }
+
+
+    // --- ATTENDANCE TRACKER (I'm Here!! Page) ---
+    
+    // Renders the list of PLANNED classes with Mark Attended checkbox
+    function renderAttendanceTracker() {
+        attendanceTrackerContainer.innerHTML = '';
+        
+        const todayInfo = getDateInfo(0);
+        const todayLog = logsByDate[todayInfo.dateKey] || {};
+
+        // --- 1. Today's Plan ---
+        // FIX: Ensure logs are pulled correctly for today's tracker section
+        renderTrackerList(todayInfo, todayInfo.dateKey, true, todayLog);
+        
+        // --- 2. Tomorrow's Plan (if it exists) ---
+        const tomorrowInfo = getDateInfo(1);
+        const tomorrowLog = logsByDate[tomorrowInfo.dateKey] || {};
+
+        // Only render tomorrow's tracker list if it has planned classes
+        if (Object.keys(tomorrowLog).length > 0) {
+            // FIX: Ensure tomorrow's log is rendered only if it has content AND it's not currently active day
+            if (activeDayOffset !== 1) {
+                renderTrackerList(tomorrowInfo, tomorrowInfo.dateKey, false, tomorrowLog);
+            }
+        }
+
+        // Update overall attendance and honesty display
+        updateAttendanceDisplay();
+    }
+    
+    function renderTrackerList(info, dateKey, isToday, trackerLog) {
+        const plannedSlots = Object.values(trackerLog).sort((a, b) => a.time.localeCompare(b.time));
+        
+        // Header
+        const headerEl = document.createElement('div');
+        headerEl.className = 'daily-slot tracker-header';
+        headerEl.textContent = `${isToday ? 'TODAY' : info.dayKey} (${plannedSlots.length} Classes Planned)`;
+        attendanceTrackerContainer.appendChild(headerEl);
+        
+        if (plannedSlots.length === 0) {
+            const emptyEl = document.createElement('p');
+            emptyEl.className = 'text-text-muted text-sm p-3 text-center';
+            emptyEl.textContent = `No classes planned for ${isToday ? 'today' : info.dayKey}.`;
+            attendanceTrackerContainer.appendChild(emptyEl);
+            return;
+        }
+
+        const nowTime = new Date().getTime();
+        
+        plannedSlots.forEach(slot => {
+            const slotId = `${info.dayKey}-${slot.time}`; // Reconstruct ID
+            
+            const isAttended = slot.attended;
+            const classStartTime = parseTime(slot.time);
+            
+            // FIX: Use slot.duration which is now saved to the dailyLog
+            const classEndTimeKey = calculateEndTime(slot.time, slot.duration);
+            const classEndTime = parseTime(classEndTimeKey);
+            
+            const isFinished = isToday && nowTime >= classEndTime;
+
+            // Mark attendance only works for TODAY and if the class time is past
+            const disableAttendanceMark = !isToday || nowTime < classStartTime; 
+
+            const slotEl = document.createElement('div');
+            slotEl.className = `daily-slot justify-between items-center ${isAttended ? 'attended' : ''} ${isFinished && !isAttended ? 'opacity-50' : ''}`;
+            
+            const startTime12Hour = formatTime12Hour(slot.time);
+            const endTime12Hour = formatTime12Hour(classEndTimeKey);
+
+            slotEl.innerHTML = `
+                <div class="flex flex-col flex-1 mr-4">
+                    <div class="font-medium text-sm text-accent-green">${slot.subject}</div>
+                    <div class="text-text-muted text-xs">${startTime12Hour} - ${endTime12Hour} (${slot.duration} min)</div>
+                </div>
+                
+                <!-- Mark Attended Checkbox (Only on Tracker Page) -->
+                <label class="text-xs ${isAttended ? 'text-accent-green' : 'text-text-muted'} font-semibold flex items-center space-x-2">
+                    <input type="checkbox" data-action="mark-attended" data-id="${slotId}" data-date-key="${dateKey}" ${isAttended ? 'checked' : ''} 
+                           class="w-4 h-4 accent-green-500 rounded-sm" ${disableAttendanceMark ? 'disabled' : ''}>
+                    <span>${isAttended ? 'ATTENDED' : (isFinished ? 'MISSED' : 'Mark Attended')}</span>
+                </label>
+            `;
+            
+            // Event listener for Mark Attended
+            slotEl.querySelector('[data-action="mark-attended"]').addEventListener('change', (e) => {
+                // Pass dateKey to update the correct log in localStorage
+                markAttended(slotId, e.target.checked, dateKey, slot.subject);
+            });
+
+            attendanceTrackerContainer.appendChild(slotEl);
+        });
+    }
+
+    function markAttended(slotId, isAttended, dateKey, subject) {
+        // Only allow marking attendance for TODAY
+        const todayKey = getDateInfo(0).dateKey;
+        if (dateKey !== todayKey) {
+             showModal('Tracking Disabled', 'You can only mark attendance for classes on the current day.', 'alert');
+             return;
+        }
+
+        // Must update the log stored under the specific dateKey
+        if (!logsByDate[dateKey]) { return; }
+
+        logsByDate[dateKey][slotId].attended = isAttended;
+        
+        // Update global stats and streak 
+        if (isAttended) {
+            appStats.totalAttended++;
+            appStats.subjectStreaks[subject] = (appStats.subjectStreaks[subject] || 0) + 1;
+        } else {
+            appStats.totalAttended = Math.max(0, appStats.totalAttended - 1);
+            appStats.subjectStreaks[subject] = 0; // Break streak if unmarked
+        }
+        
+        saveState();
+        renderAttendanceTracker(); // Refresh tracker UI
+        checkAchievements();
+    }
+
+    function updateAttendanceDisplay() {
+        const todayLog = logsByDate[getDateInfo(0).dateKey] || {};
+        
+        const selected = Object.keys(todayLog).length;
+        const attended = Object.values(todayLog).filter(d => d.attended).length;
+        
+        // Update sidebar counts
+        totalAttendedCountEl.textContent = appStats.totalAttended;
+        totalScheduledCountEl.textContent = appStats.totalClasses;
+
+        trackerAttendanceEl.textContent = `${attended}/${selected}`; // Update tracker page status
+        
+        let honesty = 0;
+        if (selected > 0) {
+            honesty = Math.round((attended / selected) * 100);
+        }
+        
+        honestyPercentageEl.textContent = `${honesty}%`;
+        honestyPercentageEl.style.color = honesty >= 80 ? 'var(--accent-green)' : (honesty >= 50 ? 'yellow' : 'var(--danger)');
+        
+        const scheduled = getActiveDayScheduledSlots(getDateInfo(activeDayOffset).dayKey);
+        plannedClassCountEl.textContent = `${Object.keys(dailyLog).length} / ${scheduled.length}`;
+    }
+
+    // --- DAY OFFSET & NAVIGATION ---
+    
+    // Set the state to look at a specific day's log (0 = Today, 1 = Tomorrow)
+    function setActiveDay(offset) {
+        const oldOffset = activeDayOffset;
+        
+        // 1. Save the current log (old day) before switching context
+        if (oldOffset !== offset) {
+            const oldLogDate = getDateInfo(oldOffset).dateKey;
+            logsByDate[oldLogDate] = dailyLog; 
+        }
+
+        activeDayOffset = offset;
+        
+        // 2. Load the new day's log using a DEEP CLONE to prevent reference errors
+        const activeInfo = getDateInfo(activeDayOffset);
+        const newLog = logsByDate[activeInfo.dateKey] || {};
+        
+        // FIX: Deep clone the object to ensure dailyLog doesn't reference logsByDate[Today's Date]
+        dailyLog = JSON.parse(JSON.stringify(newLog)); 
+
+        saveState(); 
+
+        const info = getDateInfo(offset);
+        const dayText = info.isToday ? "Today's" : `Tomorrow's (${info.dayKey}) Plan`;
+        
+        dailyViewTitle.textContent = `${dayText} Scheduled Classes`;
+        currentDayEl.textContent = info.dayKey;
+        
+        // Hide/show the tomorrow planning button based on the current time
+        const now = new Date();
+        const lastClassTime = parseTime(`${LAST_CLASS_END_HOUR}:00`);
+        const isEvening = now.getTime() >= lastClassTime;
+
+        if (offset === 0) { 
+            tomorrowCheckBtn.classList.toggle('hidden', !isEvening);
+            morningCheckBtn.classList.remove('hidden');
+        } else {
+            tomorrowCheckBtn.classList.add('hidden');
+            morningCheckBtn.classList.add('hidden');
+        }
+
+        renderSchedulePlanner(); // Always render the planner when switching active day
+        updateNextClass();
+    }
+
+
+    // --- REMINDER & GAME LOOP ---
+
+    function getNextClass() {
+        // Only run reminders for TODAY
+        const todayLog = logsByDate[getDateInfo(0).dateKey] || {};
+
+        const now = new Date();
+        const nowTime = now.getTime();
+        let nextClass = null;
+
+        for (const id in todayLog) {
+            const slot = todayLog[id];
+            if (slot.attended) continue;
+
+            const classStartTime = parseTime(slot.time);
+            
+            if (classStartTime > nowTime) {
+                if (!nextClass || classStartTime < nextClass.startTime) {
+                    nextClass = {
+                        id: id,
+                        subject: slot.subject,
+                        time: slot.time,
+                        startTime: classStartTime
+                    };
+                }
+            }
+        }
+        return nextClass;
+    }
+
+    function updateNextClass() {
+        const next = getNextClass();
+
+        if (next) {
+            const timeDiffMs = next.startTime - new Date().getTime();
+            const timeUntil = Math.floor(timeDiffMs / (1000 * 60)); 
+
+            nextClassInfo.textContent = `${next.subject} at ${formatTime12Hour(next.time)}`;
+            nextClassInfo.title = `Starts in ${timeUntil} minutes.`;
+        } else {
+            const todayLog = logsByDate[getDateInfo(0).dateKey] || {};
+            const remaining = Object.values(todayLog).filter(d => !d.attended).length;
+            
+            // Handle tomorrow plan status
+            if (activeDayOffset !== 0) {
+                // Determine tomorrow's day name to display in the sidebar
+                const tomorrowDay = getDateInfo(1).dayKey;
+                nextClassInfo.textContent = `Planning for ${tomorrowDay}...`;
+                nextClassInfo.style.color = 'var(--text-light)';
+            } else {
+                // Today status
+                nextClassInfo.textContent = remaining > 0 ? "Tracking in progress..." : "No more classes today!";
+                nextClassInfo.style.color = remaining > 0 ? 'yellow' : 'var(--accent-green)';
+            }
+        }
+    }
+
+    function checkReminders() {
+        if (activeDayOffset !== 0) return; // Only remind for TODAY
+        
+        const now = new Date();
+        const next = getNextClass();
+
+        if (next) {
+            const timeDiffMs = next.startTime - now.getTime();
+            const reminderTimeMs = 5 * 60 * 1000; 
+
+            if (timeDiffMs > 0 && timeDiffMs <= reminderTimeMs) {
+                showModal(
+                    'Class Reminder!', 
+                    `Your class: "${next.subject}" is starting in less than 5 minutes at ${formatTime12Hour(next.time)}. Don't miss it!`,
+                    'reminder'
+                );
+            }
+        }
+    }
+
+
+    // --- HISTORY, ACHIEVEMENTS, NAVIGATION ---
+
+    const ALL_ACHIEVEMENTS = [
+        // Positive Achievements (Good Stuff)
+        { id: 'first_class', name: 'First Class Logged', description: 'Mark your very first class as attended. *Welcome to the grind!*', check: () => appStats.totalAttended >= 1, icon: '🌟' },
+        { id: 'perfect_week', name: 'Flawless Victory', description: 'Achieve 100% Honesty in a single day. *Are you even human?*', check: () => Object.values(historyLog).some(log => log.honesty === 100), icon: '💯' },
+        { id: 'streaker_5', name: '5x Streaker', description: 'Attend the same subject 5 times in a row. *You\'ve unlocked the study zone.*', check: () => Object.values(appStats.subjectStreaks).some(streak => streak >= 5), icon: '🔥' },
+        { id: 'marathon_day', name: 'Marathon Day', description: 'Plan and attend 5 classes in a single day. *You deserve a nap.*', check: () => Object.values(historyLog).some(log => log.attended >= 5), icon: '🏃' },
+        { id: 'the_chosen_one', name: 'The Chosen One', description: 'Attend 100 classes total. *You are now the main character.*', check: () => appStats.totalAttended >= 100, icon: '✨' },
+        { id: 'unlimited_power', name: 'UNLIMITED POWER!', description: 'Achieve a 10x streak on any single subject. *The Senate will decide your fate.*', check: () => Object.values(appStats.subjectStreaks).some(streak => streak >= 10), icon: '⚡' },
+        { id: 'word_is_bond', name: 'Word Is Bond', description: 'Achieve 5 consecutive days with 100% honesty. *You\'re basically a robot.*', check: () => Object.values(historyLog).filter(log => log.honesty === 100).length >= 5, icon: '🤖' },
+
+        // Shame Achievements (Sarcastic/Meme)
+        { id: 'the_optimist', name: 'The Optimist', description: 'Planned classes, but achieved less than 25% honesty in a single day. *It was a nice thought.*', check: () => Object.values(historyLog).some(log => log.selected > 0 && log.honesty < 25), icon: '🤡' },
+        { id: 'the_procrastinator', name: 'The Procrastinator', description: 'Achieved less than 50% honesty in a single day. *Just wait until tomorrow, right?*', check: () => Object.values(historyLog).some(log => log.selected > 0 && log.honesty < 50), icon: '🙈' },
+        { id: 'task_failed_successfully', name: 'Task Failed Successfully', description: 'Planned *one* class and missed it. *The single task you had.*', check: () => Object.values(historyLog).some(log => log.selected === 1 && log.attended === 0), icon: '🤦‍♂️' },
+        { id: 'hold_my_coffee', name: 'Hold My Coffee', description: 'Cleared the entire timetable after setting it up. *We\'ll just wing it.*', check: () => localStorage.getItem('cleared_timetable_once') === 'true', icon: '☕' },
+    ];
+
+    function checkAchievements() {
+        // Custom check for 'Task Failed Successfully' logic (1 selected, 0 attended)
+        // Note: The achievement logic is primarily driven by the data in historyLog and appStats, which are updated when logEndOfDay runs.
+        saveState();
+        renderAchievements();
+    }
+    
+    function renderAchievements() {
+        achievementsListContainer.innerHTML = '';
+        
+        ALL_ACHIEVEMENTS.forEach(ach => {
+            let isUnlocked = ach.check();
+            
+            // Special check for the clear timetable achievement
+            if (ach.id === 'hold_my_coffee') {
+                isUnlocked = localStorage.getItem('cleared_timetable_once') === 'true';
+            }
+
+            const card = document.createElement('div');
+            card.className = `achievement-card ${isUnlocked ? 'unlocked' : ''}`;
+            
+            card.innerHTML = `
+                <div class="achievement-icon">${isUnlocked ? ach.icon : '🔒'}</div>
+                <div>
+                    <div class="font-bold text-sm text-text-light">${ach.name}</div>
+                    <div class="text-xs text-text-muted">${ach.description}</div>
+                </div>
+            `;
+            
+            achievementsListContainer.appendChild(card);
+        });
+    }
+
+    function renderHistory() {
+        historyLogContainer.innerHTML = '';
+        const dates = Object.keys(historyLog).sort((a, b) => new Date(b) - new Date(a)); 
+
+        if (dates.length === 0) {
+            historyLogContainer.innerHTML = '<p class="text-text-muted text-sm text-center">Start logging attendance to see history here!</p>';
+            return;
+        }
+
+        dates.forEach(date => {
+            const log = historyLog[date];
+            const honestyColor = log.honesty >= 80 ? 'var(--accent-green)' : (log.honesty >= 50 ? 'yellow' : 'var(--danger)');
+            
+            const item = document.createElement('div');
+            item.className = 'daily-slot flex-col items-start p-4';
+            item.innerHTML = `
+                <div class="font-bold text-lg text-text-light mb-1">${date}</div>
+                <div class="text-sm text-text-muted">
+                    Attended: ${log.attended} / ${log.selected} classes selected
+                </div>
+                <div class="font-mono text-sm mt-1" style="color: ${honestyColor};">
+                    Honesty Score: ${log.honesty}%
+                </div>
+            `;
+            historyLogContainer.appendChild(item);
+        });
+    }
+
+    
+    function switchPage(pageId) {
+        document.querySelectorAll('.content-page').forEach(page => page.classList.add('hidden'));
+        document.querySelectorAll('.nav-tab').forEach(tab => tab.classList.remove('active'));
+
+        const newPage = document.getElementById(pageId + 'Page');
+        if (newPage) {
+            newPage.classList.remove('hidden');
+        }
+
+        const newTab = document.querySelector(`.nav-tab[data-page="${pageId}"]`);
+        if (newTab) {
+            newTab.classList.add('active');
+        }
+        
+        // Special rendering for pages
+        if (pageId === 'history') {
+            renderHistory();
+        } else if (pageId === 'daily') {
+            setActiveDay(0); // Switch to today's planning view
+        } else if (pageId === 'imhere') {
+            renderAttendanceTracker(); // Load tracker view
+            updateNextClass();
+        } else if (pageId === 'calendar') {
+            renderTimetableSetup();
+        } else if (pageId === 'achievements') {
+            renderAchievements();
+        }
+    }
+
+    function initEventListeners() {
+        document.querySelectorAll('.nav-tab').forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                switchPage(e.target.getAttribute('data-page'));
+            });
+        });
+        
+        clearTimetableBtn.addEventListener('click', () => {
+             // Set the achievement flag before clearing the data
+             localStorage.setItem('cleared_timetable_once', 'true');
+             clearTimetable();
+        });
+        morningCheckBtn.addEventListener('click', morningCheck);
+        tomorrowCheckBtn.addEventListener('click', startTomorrowPlan);
+    }
+
+    function startGameLoop() {
+        updateNextClass();
+        checkReminders();
+        
+        const now = new Date();
+        const lastClassTime = parseTime(`${LAST_CLASS_END_HOUR}:00`);
+        const isEvening = now.getTime() >= lastClassTime;
+
+        // Show/hide Tomorrow button only on Today's view
+        if (activeDayOffset === 0) {
+            tomorrowCheckBtn.classList.toggle('hidden', !isEvening);
+            // Ensure Morning Check button is visible unless we switched to Tomorrow
+            morningCheckBtn.classList.remove('hidden');
+        } else {
+            tomorrowCheckBtn.classList.add('hidden');
+            morningCheckBtn.classList.add('hidden');
+        }
+
+        reminderTimer = setTimeout(startGameLoop, REMINDER_INTERVAL_MS);
+    }
+
+    window.onload = function() {
+        // Set up global date variables
+        const now = new Date();
+        todayDateKey = now.toDateString();
+        // Adjust for Sunday being 0 (Sun should be last in DAYS_OF_WEEK)
+        currentDayKey = DAYS_OF_WEEK[now.getDay()]; 
+        currentDayEl.textContent = currentDayKey;
+
+        loadState();
+        initEventListeners();
+        
+        // Start on the Daily Planning View (Today's schedule)
+        setActiveDay(0); 
+        switchPage('daily'); 
+        
+        startGameLoop();
+    };
+</script>
+</body>
+</html>
